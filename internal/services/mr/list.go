@@ -15,7 +15,12 @@ import (
 // displayItem holds MR data plus fetched status for display.
 type displayItem struct {
 	MR     MR
-	Status Status
+	Status Status // An empty state means the lookup is pending.
+}
+
+type statusMsg struct {
+	url    string
+	status Status
 }
 
 // listModel is the bubbletea model for the MR list.
@@ -27,11 +32,32 @@ type listModel struct {
 }
 
 func (m listModel) Init() tea.Cmd {
+	return m.nextStatus()
+}
+
+// Keep one lookup in flight without blocking the first render or keyboard input.
+func (m listModel) nextStatus() tea.Cmd {
+	for _, item := range m.items {
+		if item.Status.State == "" {
+			url := item.MR.URL
+			return func() tea.Msg {
+				return statusMsg{url: url, status: FetchStatus(url)}
+			}
+		}
+	}
 	return nil
 }
 
 func (m listModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case statusMsg:
+		// Rows may have moved or been deleted while the command was running.
+		for i := range m.items {
+			if m.items[i].MR.URL == msg.url {
+				m.items[i].Status = msg.status
+			}
+		}
+		return m, m.nextStatus()
 	case tea.KeyMsg:
 		if m.showHelp {
 			m.showHelp = false
@@ -121,7 +147,10 @@ func (m listModel) View() string {
 		}
 
 		savedAgo := formatTimeAgo(item.MR.SavedAt)
-		status := fmt.Sprintf("%s %-6s", item.Status.Icon(), item.Status.Label())
+		status := "Loading.."
+		if item.Status.State != "" {
+			status = fmt.Sprintf("%s %-6s", item.Status.Icon(), item.Status.Label())
+		}
 
 		if i == m.cursor {
 			line := fmt.Sprintf(" ▸ %-3d │ %-32s │ %-10s │ %-10s │ %-8s", i+1, title, status, service, savedAgo)
@@ -205,10 +234,7 @@ func List() {
 
 	items := make([]displayItem, len(store.MRs))
 	for i, m := range store.MRs {
-		items[i] = displayItem{
-			MR:     m,
-			Status: FetchStatus(m.URL),
-		}
+		items[i] = displayItem{MR: m}
 	}
 
 	model := listModel{items: items}

@@ -54,6 +54,9 @@ gitbroski mr save <url>
 gitbroski mr list
 ```
 
+The list appears immediately. Each status shows `Loading..` until its lookup
+finishes. You can navigate the list while statuses are loading.
+
 In the list view:
 - `↑/↓` navigate
 - `enter` open in browser
